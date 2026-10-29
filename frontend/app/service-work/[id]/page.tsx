@@ -27,6 +27,52 @@ import api from '../../../lib/api';
 import { Badge } from '../../../components/ui/Badge';
 import { EditCustomerModal } from '../../../components/ui/EditCustomerModal';
 
+// Helper functions for 100% accurate Indian Standard Time (Asia/Kolkata)
+const formatISTDateTime = (isoString?: string | null) => {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return String(isoString);
+  return d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+};
+
+const formatISTTime = (isoString?: string | null) => {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return String(isoString);
+  return d.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+};
+
+const toISTDateTimeLocal = (isoString?: string | null) => {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const map: Record<string, string> = {};
+  for (const p of parts) map[p.type] = p.value;
+  return `${map.year}-${map.month}-${map.day}T${map.hour}:${map.minute}`;
+};
+
 export default function ServiceWorkDetailPage({ params }: any) {
   const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -325,6 +371,9 @@ export default function ServiceWorkDetailPage({ params }: any) {
         ? '🤝 FREE SERVICE'
         : `💰 BILLABLE${Number(formData.estimated_charge) > 0 ? ` (₹${Number(formData.estimated_charge).toLocaleString('en-IN')})` : ''}`;
 
+    const createdAtStr = formData.created_at ? formatISTDateTime(formData.created_at) : '';
+    const reachedAtStr = formData.reached_at ? formatISTDateTime(formData.reached_at) : '';
+
     const text = `🛠️ *Vodacom ERP — Service Work Ticket*
 ━━━━━━━━━━━━━━━━━━━
 🎫 *Ticket:* ${ticketRef}
@@ -336,6 +385,9 @@ ${customer?.contact_person ? `👤 *Contact Person:* ${customer.contact_person} 
 👨‍🔧 *Engineer:* ${formData.person_on_duty || 'Field Engineer'}
 🏷️ *Category:* ${billingLabel}
 ━━━━━━━━━━━━━━━━━━━
+${createdAtStr ? `⏰ *Ticket Generated:* ${createdAtStr} (IST)\n` : ''}${
+      reachedAtStr ? `✅ *Reached Site:* ${reachedAtStr} (IST)\n` : ''
+    }${formData.reached_location ? `📍 *Recorded Location:*\n${formData.reached_location}\n` : ''}━━━━━━━━━━━━━━━━━━━
 ${mapsLink ? `🗺️ *Navigate via Google Maps:*\n${mapsLink}\n\n` : ''}🔗 *1-Tap Site Check-In:*\n${checkinLink}
 ━━━━━━━━━━━━━━━━━━━
 Tap link upon reaching client premises to record arrival time.`;
@@ -458,7 +510,7 @@ Tap link upon reaching client premises to record arrival time.`;
             : 0.0,
         due_date: formData.due_date || null,
         resolution_notes: formData.resolution_notes.trim() || null,
-        reached_at: formData.reached_at ? new Date(formData.reached_at).toISOString() : null,
+        reached_at: formData.reached_at || null,
         reached_location: formData.reached_location || null,
         signed_at: formData.signed_at || null,
         signature_data: formData.signature_data || null,
@@ -549,11 +601,7 @@ Tap link upon reaching client premises to record arrival time.`;
           </h1>
           {formData.created_at && (
             <span className="text-[10px] text-vodacom-muted font-mono">
-              Created:{' '}
-              {new Date(formData.created_at).toLocaleDateString('en-IN', {
-                day: '2-digit',
-                month: 'short',
-              })}
+              Created: {formatISTDateTime(formData.created_at)}
             </span>
           )}
         </div>
@@ -683,14 +731,7 @@ Tap link upon reaching client premises to record arrival time.`;
               <Clock size={12} className="text-vodacom-blue shrink-0" />
               <span>Ticket Created:</span>
               <strong className="text-white font-mono text-[11px]">
-                {formData.created_at
-                  ? new Date(formData.created_at).toLocaleTimeString('en-IN', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      day: '2-digit',
-                      month: 'short',
-                    })
-                  : 'Just now'}
+                {formData.created_at ? formatISTDateTime(formData.created_at) : 'Just now'}
               </strong>
             </div>
 
@@ -699,12 +740,7 @@ Tap link upon reaching client premises to record arrival time.`;
                 <CheckCircle2 size={12} className="text-emerald-400 shrink-0" />
                 <span>Reached Site:</span>
                 <strong className="text-white font-mono text-[11px]">
-                  {new Date(formData.reached_at).toLocaleTimeString('en-IN', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    day: '2-digit',
-                    month: 'short',
-                  })}
+                  {formatISTDateTime(formData.reached_at)}
                 </strong>
               </div>
             ) : (
@@ -773,21 +809,12 @@ Tap link upon reaching client premises to record arrival time.`;
               <input
                 type="datetime-local"
                 className="w-full bg-vodacom-surface border border-white/15 rounded-lg px-3 py-2 text-xs text-white"
-                value={
-                  formData.reached_at
-                    ? new Date(
-                        new Date(formData.reached_at).getTime() -
-                          new Date().getTimezoneOffset() * 60000
-                      )
-                        .toISOString()
-                        .slice(0, 16)
-                    : ''
-                }
+                value={toISTDateTimeLocal(formData.reached_at)}
                 onChange={e => {
                   const val = e.target.value;
                   setFormData(prev => ({
                     ...prev,
-                    reached_at: val ? new Date(val).toISOString() : '',
+                    reached_at: val ? `${val}:00+05:30` : '',
                   }));
                 }}
               />

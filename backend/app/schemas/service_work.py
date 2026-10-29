@@ -1,6 +1,18 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, field_serializer
 from typing import Optional
-from datetime import date, datetime
+from datetime import date, datetime, timezone, timedelta
+
+IST = timezone(timedelta(hours=5, minutes=30), name="IST")
+
+def _to_ist_iso(dt: Optional[datetime]) -> Optional[str]:
+    """Ensures datetime is cleanly serialized with Indian Standard Time (+05:30) offset."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=IST)
+    else:
+        dt = dt.astimezone(IST)
+    return dt.isoformat()
 
 class ServiceWorkBase(BaseModel):
     customer_id: int
@@ -61,7 +73,19 @@ class ServiceWorkOut(ServiceWorkBase):
     whatsapp_sent: Optional[bool] = None
     whatsapp_error: Optional[str] = None
     wa_direct_url: Optional[str] = None
-    
+
+    @field_serializer("created_at", when_used="json")
+    def serialize_created_at(self, dt: datetime) -> str:
+        return _to_ist_iso(dt) or ""
+
+    @field_serializer("reached_at", when_used="json")
+    def serialize_reached_at(self, dt: Optional[datetime]) -> Optional[str]:
+        return _to_ist_iso(dt)
+
+    @field_serializer("signed_at", when_used="json")
+    def serialize_signed_at(self, dt: Optional[datetime]) -> Optional[str]:
+        return _to_ist_iso(dt)
+
     class Config:
         from_attributes = True
 

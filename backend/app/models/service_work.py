@@ -1,7 +1,13 @@
 from sqlalchemy import Column, Integer, String, Text, Date, DateTime, Float, ForeignKey
 from sqlalchemy.orm import relationship
-from datetime import date, datetime
+from datetime import date, datetime, timezone, timedelta
 from app.db.session import Base
+
+IST = timezone(timedelta(hours=5, minutes=30), name="IST")
+
+def _current_ist_datetime():
+    """Returns current datetime in Indian Standard Time (IST, UTC+5:30) as naive datetime for DB storage."""
+    return datetime.now(IST).replace(tzinfo=None)
 
 class ServiceWork(Base):
     __tablename__ = "service_work"
@@ -36,7 +42,7 @@ class ServiceWork(Base):
     signer_designation = Column(String(255), nullable=True)  # Designation/role of client signer
     signed_at = Column(DateTime, nullable=True)              # Timestamp of signing
 
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=_current_ist_datetime)
 
     customer = relationship("Customer", backref="service_work")
     product = relationship("Product", backref="service_work")

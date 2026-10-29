@@ -20,6 +20,32 @@ import {
 import { useRouter } from 'next/navigation';
 import api from '../../lib/api';
 
+const formatISTTime = (isoString?: string | null) => {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+};
+
+const formatISTDateTime = (isoString?: string | null) => {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+};
+
 export default function ServiceWorkPage() {
   const router = useRouter();
   const { serviceWork, loading: swLoading } = useServiceWork();
@@ -426,7 +452,7 @@ export default function ServiceWorkPage() {
                 </span>
                 {ticket.reached_at ? (
                   <span className="text-emerald-400 font-semibold flex items-center gap-0.5">
-                    <MapPin size={11} /> Checked In
+                    <MapPin size={11} /> Reached ({formatISTTime(ticket.reached_at)})
                   </span>
                 ) : (
                   <span className="text-amber-400/90 flex items-center gap-0.5">
@@ -497,8 +523,13 @@ export default function ServiceWorkPage() {
               </td>
               <td className="px-6 py-4 text-xs">
                 {ticket.reached_at ? (
-                  <div className="text-emerald-400 font-semibold flex items-center gap-1 text-[11px]">
-                    <MapPin size={12} /> Checked In
+                  <div>
+                    <div className="text-emerald-400 font-semibold flex items-center gap-1 text-[11px]">
+                      <MapPin size={12} /> Reached Site
+                    </div>
+                    <div className="text-[10px] text-slate-300 font-mono mt-0.5">
+                      {formatISTDateTime(ticket.reached_at)}
+                    </div>
                   </div>
                 ) : (
                   <span className="text-vodacom-muted text-[11px]">Pending Check-In</span>

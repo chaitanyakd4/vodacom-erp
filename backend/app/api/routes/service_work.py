@@ -60,6 +60,10 @@ def create_service_work(
     valid_keys = {c.name for c in ServiceWork.__table__.columns}
     clean_data = {k: v for k, v in data.items() if k in valid_keys}
 
+    if "created_at" not in clean_data or not clean_data.get("created_at"):
+        from app.services.sms_service import get_current_ist_time
+        clean_data["created_at"] = get_current_ist_time().replace(tzinfo=None)
+
     db_work = ServiceWork(**clean_data)
     db.add(db_work)
 
@@ -164,15 +168,21 @@ def update_service_work(work_id: int, work_update: ServiceWorkUpdate, db: Sessio
                 detail="A valid client digital signature with signer name and designation is required to resolve or close a ticket."
             )
         if not update_data.get("signed_at") and not db_work.signed_at:
-            update_data["signed_at"] = datetime.utcnow()
+            from app.services.sms_service import get_current_ist_time
+            update_data["signed_at"] = get_current_ist_time().replace(tzinfo=None)
     # ──────────────────────────────────────────────────────────────────────────
 
     if new_status == "resolved" and db_work.status != "resolved":
         if "resolved_date" not in update_data or not update_data["resolved_date"]:
             update_data["resolved_date"] = date.today()
 
+    from app.services.sms_service import IST
     for key, value in update_data.items():
         if hasattr(db_work, key):   # skip fields not yet migrated into the DB schema
+            if isinstance(value, datetime):
+                # Ensure all incoming datetimes are saved accurately in Indian Standard Time (IST)
+                if value.tzinfo is not None:
+                    value = value.astimezone(IST).replace(tzinfo=None)
             setattr(db_work, key, value)
 
     try:
@@ -283,7 +293,7 @@ def mark_technician_reached_site(
 
     from app.services.sms_service import get_current_ist_time, format_ist_time
     now_ist = get_current_ist_time()
-    db_work.reached_at = now_ist
+    db_work.reached_at = now_ist.replace(tzinfo=None) if now_ist.tzinfo else now_ist
     db_work.status = "in_progress"
 
     tech_lat = None
@@ -292,6 +302,8 @@ def mark_technician_reached_site(
     if payload:
         if payload.location:
             db_work.reached_location = payload.location
+        elif payload.latitude is not None and payload.longitude is not None:
+            db_work.reached_location = f"https://maps.google.com/?q={payload.latitude},{payload.longitude}"
         tech_lat = payload.latitude
         tech_lng = payload.longitude
 
