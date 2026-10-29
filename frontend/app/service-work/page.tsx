@@ -6,7 +6,17 @@ import { useProducts } from '../../hooks/useProducts';
 import { Table } from '../../components/ui/Table';
 import { Badge } from '../../components/ui/Badge';
 import Link from 'next/link';
-import { Wrench, Search, UserCheck, ShieldCheck, IndianRupee, MapPin, Users } from 'lucide-react';
+import {
+  Wrench,
+  Search,
+  UserCheck,
+  ShieldCheck,
+  IndianRupee,
+  MapPin,
+  SlidersHorizontal,
+  ChevronRight,
+  Phone,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import api from '../../lib/api';
 
@@ -24,6 +34,7 @@ export default function ServiceWorkPage() {
   const [billingFilter, setBillingFilter] = useState<'all' | 'billable' | 'under_amc' | 'warranty' | 'free_service'>('all');
   const [priorityFilter, setPriorityFilter] = useState<'all' | 'low' | 'medium' | 'high' | 'critical'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
 
   useEffect(() => {
     api
@@ -59,6 +70,11 @@ export default function ServiceWorkPage() {
 
   const customerMap = customers.reduce((acc: Record<number, string>, c: any) => {
     acc[c.id] = c.company_name;
+    return acc;
+  }, {});
+
+  const customerPhoneMap = customers.reduce((acc: Record<number, string>, c: any) => {
+    if (c.phone) acc[c.id] = c.phone;
     return acc;
   }, {});
 
@@ -126,103 +142,134 @@ export default function ServiceWorkPage() {
     0
   );
 
+  const activeFilterCount =
+    (statusFilter !== 'all' ? 1 : 0) + (billingFilter !== 'all' ? 1 : 0) + (priorityFilter !== 'all' ? 1 : 0);
+
+  const renderBillingBadge = (ticket: any) => {
+    const bType = ticket.billing_type || 'billable';
+    if (bType === 'under_amc') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+          🛡️ AMC {ticket.amc_contract_number ? `• ${ticket.amc_contract_number}` : ''}
+        </span>
+      );
+    }
+    if (bType === 'warranty') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-400 border border-blue-500/30">
+          🔧 WARRANTY
+        </span>
+      );
+    }
+    if (bType === 'free_service') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/15 text-slate-300 border border-slate-500/30">
+          🤝 FREE
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+        💰 BILLABLE{Number(ticket.estimated_charge) > 0 ? ` • ₹${Number(ticket.estimated_charge).toLocaleString('en-IN')}` : ''}
+      </span>
+    );
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-white tracking-wide">Service Work &amp; Field Visit Tracker</h1>
-          <p className="text-[11px] text-vodacom-muted mt-0.5">
-            Engineer self-logged field visits, external client queries, on-site check-in &amp; AMC vs Billable tracking
+          <h1 className="text-lg sm:text-xl font-bold text-white tracking-wide">Service Work</h1>
+          <p className="text-[11px] text-vodacom-muted mt-0.5 hidden sm:block">
+            Engineer self-logged visits, external queries, site check-in &amp; AMC vs Billable tracking
           </p>
         </div>
         <Link
           href="/service-work/new"
-          className="bg-vodacom-green hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wider px-4 py-2.5 rounded-xl transition-all duration-200 shadow-lg shadow-vodacom-green/15 flex items-center gap-2 self-start sm:self-auto"
+          className="bg-vodacom-green hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wider px-3.5 py-2.5 rounded-xl transition-all duration-200 shadow-lg shadow-vodacom-green/15 flex items-center gap-1.5 shrink-0"
         >
-          <Wrench size={16} />
-          <span>Log Visit / New Ticket</span>
+          <Wrench size={14} />
+          <span>+ New Ticket</span>
         </Link>
       </div>
 
-      {/* ── SUMMARY CARDS: MY TICKETS + BILLABLE VS UNDER AMC ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* ── COMPACT 3-COLUMN SUMMARY STRIP (FITS SIDE-BY-SIDE ON MOBILE) ── */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <button
           type="button"
           onClick={() => setViewMode(viewMode === 'mine' ? 'all' : 'mine')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+          className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all cursor-pointer ${
             viewMode === 'mine'
               ? 'bg-vodacom-green/15 border-vodacom-green'
               : 'bg-vodacom-surface border-white/5 hover:border-white/15'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-vodacom-muted flex items-center gap-1.5">
-              <UserCheck size={13} className="text-vodacom-green" /> My Logged / Assigned Jobs
+            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-vodacom-green flex items-center gap-1">
+              <UserCheck size={12} className="hidden sm:inline" /> My Jobs
             </span>
-            <span className="text-lg font-extrabold text-white">{myTicketsCount}</span>
+            <span className="text-sm sm:text-lg font-extrabold text-white">{myTicketsCount}</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">
-            {currentUser ? `Logged in as ${currentUser.full_name || currentUser.email}` : 'Click to filter your tickets'}
+          <p className="text-[10px] text-slate-400 mt-1 hidden sm:block truncate">
+            {currentUser ? `Logged in: ${currentUser.full_name || currentUser.email}` : 'Assigned to me'}
           </p>
         </button>
 
         <button
           type="button"
           onClick={() => setBillingFilter(billingFilter === 'under_amc' ? 'all' : 'under_amc')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+          className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all cursor-pointer ${
             billingFilter === 'under_amc'
               ? 'bg-emerald-500/15 border-emerald-500'
               : 'bg-vodacom-surface border-white/5 hover:border-white/15'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-              <ShieldCheck size={13} /> Under AMC Visits
+            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1">
+              <ShieldCheck size={12} className="hidden sm:inline" /> Under AMC
             </span>
-            <span className="text-lg font-extrabold text-white">{underAmcCount}</span>
+            <span className="text-sm sm:text-lg font-extrabold text-white">{underAmcCount}</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">Covered under active client AMC contracts</p>
+          <p className="text-[10px] text-slate-400 mt-1 hidden sm:block">Covered by AMC contract</p>
         </button>
 
         <button
           type="button"
           onClick={() => setBillingFilter(billingFilter === 'billable' ? 'all' : 'billable')}
-          className={`p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+          className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all cursor-pointer ${
             billingFilter === 'billable'
               ? 'bg-amber-500/15 border-amber-500'
               : 'bg-vodacom-surface border-white/5 hover:border-white/15'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-              <IndianRupee size={13} /> Billable Service Visits
+            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1">
+              <IndianRupee size={12} className="hidden sm:inline" /> Billable
             </span>
-            <span className="text-lg font-extrabold text-white">{billableTickets.length}</span>
+            <span className="text-sm sm:text-lg font-extrabold text-white">{billableTickets.length}</span>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">
-            {billableTotalAmount > 0
-              ? `Est. Billable Charges: ₹${billableTotalAmount.toLocaleString('en-IN')}`
-              : 'Chargeable client visits outside AMC'}
+          <p className="text-[10px] text-slate-400 mt-1 hidden sm:block">
+            {billableTotalAmount > 0 ? `Est. ₹${billableTotalAmount.toLocaleString('en-IN')}` : 'Chargeable visits'}
           </p>
         </button>
       </div>
 
-      {/* ── VIEW ORIENTATION TABS + SEARCH BAR ── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex flex-wrap gap-2">
+      {/* ── VIEW TABS + SEARCH + MOBILE FILTER TOGGLE ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="grid grid-cols-3 sm:flex gap-1.5 bg-vodacom-darker p-1 rounded-xl border border-white/5">
           {[
-            { id: 'all', label: 'All Team Tickets' },
-            { id: 'mine', label: '👷 My Tickets' },
-            { id: 'unassigned', label: '📥 Unassigned Queries' },
+            { id: 'all', label: 'All Tickets' },
+            { id: 'mine', label: '👷 My Jobs' },
+            { id: 'unassigned', label: '📥 Unassigned' },
           ].map(tab => (
             <button
               key={tab.id}
               onClick={() => setViewMode(tab.id as any)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer text-center ${
                 viewMode === tab.id
-                  ? 'bg-vodacom-blue text-white border-vodacom-blue shadow-md shadow-vodacom-blue/20'
-                  : 'bg-vodacom-surface text-vodacom-muted border-white/10 hover:text-white'
+                  ? 'bg-vodacom-blue text-white shadow'
+                  : 'text-vodacom-muted hover:text-white'
               }`}
             >
               {tab.label}
@@ -230,32 +277,51 @@ export default function ServiceWorkPage() {
           ))}
         </div>
 
-        <div className="relative w-full md:w-80">
-          <input
-            type="text"
-            placeholder="Search client, engineer, ticket title, SW-#..."
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            className="w-full bg-vodacom-darker border border-white/10 rounded-xl pl-9 pr-4 py-2 text-[12px] text-white placeholder-vodacom-muted focus:outline-none focus:ring-1 focus:ring-vodacom-blue transition-all"
-          />
-          <Search className="absolute left-3 top-2.5 text-vodacom-muted" size={13} />
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 sm:w-72">
+            <input
+              type="text"
+              placeholder="Search client, SW-#, engineer..."
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              className="w-full bg-vodacom-darker border border-white/10 rounded-xl pl-8 pr-3 py-2 text-xs text-white placeholder-vodacom-muted focus:outline-none focus:ring-1 focus:ring-vodacom-blue"
+            />
+            <Search className="absolute left-2.5 top-2.5 text-vodacom-muted" size={13} />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowMobileFilters(!showMobileFilters)}
+            className={`lg:hidden px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer ${
+              showMobileFilters || activeFilterCount > 0
+                ? 'bg-vodacom-blue/15 border-vodacom-blue text-white'
+                : 'bg-vodacom-surface border-white/10 text-vodacom-muted'
+            }`}
+          >
+            <SlidersHorizontal size={13} />
+            <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+          </button>
         </div>
       </div>
 
-      {/* ── FILTER BAR: STATUS + BILLABLE/AMC + PRIORITY ── */}
-      <div className="glass-panel border border-white/5 p-4 rounded-2xl flex flex-col lg:flex-row gap-4 justify-between items-start lg:items-center">
+      {/* ── FILTER BAR (COLLAPSIBLE ON MOBILE, VISIBLE ON DESKTOP) ── */}
+      <div
+        className={`${
+          showMobileFilters ? 'flex' : 'hidden lg:flex'
+        } glass-panel border border-white/5 p-3.5 rounded-2xl flex-col lg:flex-row gap-3.5 justify-between items-start lg:items-center`}
+      >
         {/* Status Filter */}
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <label className="block text-[9px] font-bold text-vodacom-muted uppercase tracking-wider">Status</label>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1">
             {(['all', 'open', 'in_progress', 'resolved', 'closed'] as const).map(option => (
               <button
                 key={option}
                 onClick={() => setStatusFilter(option)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold capitalize transition-all duration-150 border cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold capitalize transition-all border cursor-pointer ${
                   statusFilter === option
                     ? 'bg-vodacom-blue/15 border-vodacom-blue text-white'
-                    : 'bg-white/5 border-transparent text-vodacom-muted hover:text-white hover:bg-white/10'
+                    : 'bg-white/5 border-transparent text-vodacom-muted hover:text-white'
                 }`}
               >
                 {option.replace('_', ' ')}
@@ -264,15 +330,15 @@ export default function ServiceWorkPage() {
           </div>
         </div>
 
-        {/* Billing Category Filter (Billable vs Under AMC) */}
-        <div className="space-y-1.5">
+        {/* Billing Category Filter */}
+        <div className="space-y-1">
           <label className="block text-[9px] font-bold text-vodacom-muted uppercase tracking-wider">
-            Billing Type (Billable vs Under AMC)
+            Billing Category
           </label>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1">
             {[
               { id: 'all', label: 'All' },
-              { id: 'under_amc', label: '🛡️ Under AMC' },
+              { id: 'under_amc', label: '🛡️ AMC' },
               { id: 'billable', label: '💰 Billable' },
               { id: 'warranty', label: '🔧 Warranty' },
               { id: 'free_service', label: '🤝 Free' },
@@ -280,10 +346,10 @@ export default function ServiceWorkPage() {
               <button
                 key={option.id}
                 onClick={() => setBillingFilter(option.id as any)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all duration-150 border cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all border cursor-pointer ${
                   billingFilter === option.id
                     ? 'bg-vodacom-green/20 border-vodacom-green text-white'
-                    : 'bg-white/5 border-transparent text-vodacom-muted hover:text-white hover:bg-white/10'
+                    : 'bg-white/5 border-transparent text-vodacom-muted hover:text-white'
                 }`}
               >
                 {option.label}
@@ -293,17 +359,17 @@ export default function ServiceWorkPage() {
         </div>
 
         {/* Priority Filter */}
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <label className="block text-[9px] font-bold text-vodacom-muted uppercase tracking-wider">Priority</label>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1">
             {(['all', 'low', 'medium', 'high', 'critical'] as const).map(option => (
               <button
                 key={option}
                 onClick={() => setPriorityFilter(option)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold capitalize transition-all duration-150 border cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold capitalize transition-all border cursor-pointer ${
                   priorityFilter === option
                     ? 'bg-vodacom-blue/15 border-vodacom-blue text-white'
-                    : 'bg-white/5 border-transparent text-vodacom-muted hover:text-white hover:bg-white/10'
+                    : 'bg-white/5 border-transparent text-vodacom-muted hover:text-white'
                 }`}
               >
                 {option}
@@ -313,22 +379,88 @@ export default function ServiceWorkPage() {
         </div>
       </div>
 
-      {/* ── TICKETS TABLE ── */}
-      <Table
-        headers={[
-          'Ticket ID',
-          'Client',
-          'Issue / Work Title',
-          'Billing / AMC',
-          'Engineer on Duty',
-          'Site Check-In',
-          'Priority',
-          'Status',
-        ]}
-      >
-        {filteredTickets.map((ticket: any) => {
-          const bType = ticket.billing_type || 'billable';
-          return (
+      {/* ── MOBILE CARDS VIEW (CLEAN, CLUTTER-FREE ON PHONES) ── */}
+      <div className="md:hidden space-y-2.5">
+        {filteredTickets.map((ticket: any) => (
+          <div
+            key={ticket.id}
+            onClick={() => router.push(`/service-work/${ticket.id}`)}
+            className="p-3.5 rounded-2xl bg-vodacom-surface border border-white/5 active:bg-white/5 transition-all cursor-pointer space-y-2"
+          >
+            {/* Row 1: Ticket ID + Billing Badge + Status */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-bold text-xs text-vodacom-blue">
+                  SW-{ticket.id.toString().padStart(4, '0')}
+                </span>
+                {renderBillingBadge(ticket)}
+              </div>
+              <Badge variant={getStatusBadgeVariant(ticket.status)}>{ticket.status.replace('_', ' ')}</Badge>
+            </div>
+
+            {/* Row 2: Client Name & Issue Title */}
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white truncate">
+                  {customerMap[ticket.customer_id] || 'Unknown Customer'}
+                </span>
+                {customerPhoneMap[ticket.customer_id] && (
+                  <a
+                    href={`tel:${customerPhoneMap[ticket.customer_id]}`}
+                    onClick={e => e.stopPropagation()}
+                    className="text-vodacom-green hover:text-emerald-300 p-1 -m-1 inline-flex items-center gap-1 text-[10px] font-semibold"
+                    title="Call Client"
+                  >
+                    <Phone size={11} /> Call
+                  </a>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-300 line-clamp-1 mt-0.5">{ticket.title}</div>
+            </div>
+
+            {/* Row 3: Engineer + Check-In Status + Arrow */}
+            <div className="flex items-center justify-between pt-2 border-t border-white/5 text-[11px]">
+              <div className="flex items-center gap-3 text-slate-300">
+                <span className="font-medium truncate max-w-[130px]">
+                  👷 {ticket.person_on_duty || 'Unassigned'}
+                </span>
+                {ticket.reached_at ? (
+                  <span className="text-emerald-400 font-semibold flex items-center gap-0.5">
+                    <MapPin size={11} /> Checked In
+                  </span>
+                ) : (
+                  <span className="text-amber-400/90 flex items-center gap-0.5">
+                    <MapPin size={11} /> Tap to Check-In
+                  </span>
+                )}
+              </div>
+              <ChevronRight size={14} className="text-vodacom-muted" />
+            </div>
+          </div>
+        ))}
+
+        {filteredTickets.length === 0 && (
+          <div className="p-8 text-center text-vodacom-muted text-xs bg-vodacom-surface rounded-2xl border border-white/5">
+            No service work tickets found matching these filters.
+          </div>
+        )}
+      </div>
+
+      {/* ── DESKTOP TABLE VIEW ── */}
+      <div className="hidden md:block">
+        <Table
+          headers={[
+            'Ticket ID',
+            'Client',
+            'Issue / Work Title',
+            'Billing / AMC',
+            'Engineer on Duty',
+            'Site Check-In',
+            'Priority',
+            'Status',
+          ]}
+        >
+          {filteredTickets.map((ticket: any) => (
             <tr
               key={ticket.id}
               className="hover:bg-white/5 transition-colors duration-150 cursor-pointer"
@@ -344,37 +476,7 @@ export default function ServiceWorkPage() {
                 )}
               </td>
               <td className="px-6 py-4 text-white max-w-xs truncate">{ticket.title}</td>
-              <td className="px-6 py-4">
-                {bType === 'under_amc' ? (
-                  <div>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                      🛡️ UNDER AMC
-                    </span>
-                    {ticket.amc_contract_number && (
-                      <div className="text-[10px] text-vodacom-muted font-mono mt-0.5">{ticket.amc_contract_number}</div>
-                    )}
-                  </div>
-                ) : bType === 'warranty' ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-400 border border-blue-500/30">
-                    🔧 WARRANTY
-                  </span>
-                ) : bType === 'free_service' ? (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-500/15 text-slate-300 border border-slate-500/30">
-                    🤝 FREE VISIT
-                  </span>
-                ) : (
-                  <div>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                      💰 BILLABLE
-                    </span>
-                    {Number(ticket.estimated_charge) > 0 && (
-                      <div className="text-[11px] font-bold text-amber-300 mt-0.5">
-                        ₹{Number(ticket.estimated_charge).toLocaleString('en-IN')}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </td>
+              <td className="px-6 py-4">{renderBillingBadge(ticket)}</td>
               <td className="px-6 py-4">
                 {ticket.person_on_duty ? (
                   <div>
@@ -399,7 +501,7 @@ export default function ServiceWorkPage() {
                     <MapPin size={12} /> Checked In
                   </div>
                 ) : (
-                  <span className="text-vodacom-muted text-[11px]">Not Checked In</span>
+                  <span className="text-vodacom-muted text-[11px]">Pending Check-In</span>
                 )}
                 {ticket.signature_data && (
                   <div className="text-[10px] text-vodacom-blue mt-0.5">✍️ Client Signed</div>
@@ -414,16 +516,16 @@ export default function ServiceWorkPage() {
                 <Badge variant={getStatusBadgeVariant(ticket.status)}>{ticket.status.replace('_', ' ')}</Badge>
               </td>
             </tr>
-          );
-        })}
-        {filteredTickets.length === 0 && (
-          <tr>
-            <td colSpan={8} className="px-6 py-8 text-center text-vodacom-muted text-sm">
-              No service work tickets found matching these filters.
-            </td>
-          </tr>
-        )}
-      </Table>
+          ))}
+          {filteredTickets.length === 0 && (
+            <tr>
+              <td colSpan={8} className="px-6 py-8 text-center text-vodacom-muted text-sm">
+                No service work tickets found matching these filters.
+              </td>
+            </tr>
+          )}
+        </Table>
+      </div>
     </div>
   );
 }

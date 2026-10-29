@@ -12,8 +12,9 @@ import {
   Plus,
   Users,
   CheckCircle2,
-  Sparkles,
   X,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useCustomers } from '../../../hooks/useCustomers';
 import { useProducts } from '../../../hooks/useProducts';
@@ -26,13 +27,13 @@ export default function NewServiceWorkPage() {
 
   // Ticket mode: 'self' (Engineer logging own visit) vs 'assign' (External query assigned to team)
   const [ticketMode, setTicketMode] = useState<'self' | 'assign'>('self');
+  const [showEngineerEditor, setShowEngineerEditor] = useState<boolean>(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [teamMembers, setTeamMembers] = useState<any[]>([]);
   const [amcContracts, setAmcContracts] = useState<any[]>([]);
 
   // On-site check-in happens AFTER the ticket is generated and opened
   const [checkInOnSiteNow, setCheckInOnSiteNow] = useState<boolean>(false);
-  const [notifyEngineerOnSelf, setNotifyEngineerOnSelf] = useState<boolean>(false);
 
   // Quick Walk-in Customer modal/inline form
   const [showQuickCustomer, setShowQuickCustomer] = useState<boolean>(false);
@@ -129,12 +130,14 @@ export default function NewServiceWorkPage() {
         status: 'open',
       }));
       setCheckInOnSiteNow(false);
+      setShowEngineerEditor(false);
     } else {
       setFormData(prev => ({
         ...prev,
         status: 'open',
       }));
       setCheckInOnSiteNow(false);
+      setShowEngineerEditor(true);
     }
   };
 
@@ -230,30 +233,6 @@ export default function NewServiceWorkPage() {
 
     setSaving(true);
     try {
-      // Optional GPS capture if engineer is checking in on site right now
-      let reachedAtIso: string | null = null;
-      let reachedLocationUrl: string | null = null;
-
-      if (checkInOnSiteNow) {
-        reachedAtIso = new Date().toISOString();
-        if (typeof window !== 'undefined' && 'geolocation' in navigator) {
-          try {
-            const pos: any = await new Promise((resolve, reject) => {
-              navigator.geolocation.getCurrentPosition(resolve, reject, {
-                timeout: 5000,
-                enableHighAccuracy: true,
-                maximumAge: 0,
-              });
-            });
-            reachedLocationUrl = `https://maps.google.com/?q=${pos.coords.latitude},${pos.coords.longitude}`;
-          } catch {
-            // Proceed with timestamp even if GPS permission/HTTP is unavailable
-          }
-        }
-      }
-
-      const shouldNotifyEngineer = ticketMode === 'assign' ? true : notifyEngineerOnSelf;
-
       const payload = {
         customer_id: Number(formData.customer_id),
         product_id: formData.product_id ? Number(formData.product_id) : null,
@@ -261,7 +240,7 @@ export default function NewServiceWorkPage() {
         person_on_duty: formData.person_on_duty.trim() || null,
         technician_mobile: formData.technician_mobile.trim() || null,
         priority: formData.priority,
-        status: checkInOnSiteNow ? 'in_progress' : formData.status,
+        status: formData.status,
         billing_type: formData.billing_type,
         amc_contract_number: formData.billing_type === 'under_amc' ? formData.amc_contract_number.trim() || null : null,
         estimated_charge:
@@ -269,39 +248,18 @@ export default function NewServiceWorkPage() {
             ? Number(formData.estimated_charge)
             : 0.0,
         due_date: formData.due_date ? formData.due_date : null,
-        reached_at: reachedAtIso,
-        reached_location: reachedLocationUrl,
-        notify_engineer: shouldNotifyEngineer,
+        reached_at: null,
+        reached_location: null,
+        notify_engineer: false,
       };
 
       const res = await api.post('/api/service-work', payload);
       const newTicket = res.data;
       const ticketRef = `SW-${String(newTicket.id).padStart(4, '0')}`;
-      const techName = newTicket.person_on_duty ? ` technician ${newTicket.person_on_duty}` : ' the technician';
 
-      if (shouldNotifyEngineer && newTicket.technician_mobile) {
-        if (newTicket.whatsapp_sent) {
-          alert(
-            `✅ Service ticket ${ticketRef} created successfully!\n\n📲 WhatsApp notification sent via Meta API to${techName} (${newTicket.technician_mobile}).`
-          );
-        } else {
-          const reason =
-            newTicket.whatsapp_error ||
-            'Recipient number is not yet verified in Meta Cloud API or outside 24h window.';
-          const openDirect = window.confirm(
-            `✅ Service ticket ${ticketRef} created!\n\n⚠️ Meta Cloud API could not deliver directly to ${newTicket.technician_mobile}:\n${reason}\n\nClick OK to send the job card & Google Maps link directly via WhatsApp App now.`
-          );
-          if (openDirect && newTicket.wa_direct_url) {
-            window.open(newTicket.wa_direct_url, '_blank');
-          }
-        }
-      } else {
-        alert(
-          `✅ Service ticket ${ticketRef} logged under ${newTicket.person_on_duty || 'Engineer'}${
-            checkInOnSiteNow ? ' (On-Site Check-In Recorded)' : ''
-          }!`
-        );
-      }
+      alert(
+        `✅ Service ticket ${ticketRef} generated under ${newTicket.person_on_duty || 'Engineer'}!\n\nTap "Mark Reached Site" when arriving, or use "Go to WhatsApp" to dispatch job details.`
+      );
       router.push(`/service-work/${newTicket.id}`);
     } catch (err: any) {
       console.error('Failed to create ticket:', err);
@@ -327,106 +285,87 @@ export default function NewServiceWorkPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto bg-vodacom-surface border border-white/5 p-6 sm:p-8 rounded-2xl shadow-2xl space-y-6">
+    <div className="max-w-2xl mx-auto bg-vodacom-surface border border-white/5 p-4 sm:p-7 rounded-2xl shadow-2xl space-y-4 sm:space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5 pb-4">
+      <div className="flex items-center justify-between gap-2 border-b border-white/5 pb-3">
         <div>
-          <h1 className="text-lg font-bold text-white tracking-wide flex items-center gap-2">
-            <Wrench size={20} className="text-vodacom-green" />
-            <span>Create Service Work Ticket</span>
+          <h1 className="text-base sm:text-lg font-bold text-white tracking-wide flex items-center gap-2">
+            <Wrench size={18} className="text-vodacom-green" />
+            <span>New Service Ticket</span>
           </h1>
-          <p className="text-xs text-vodacom-muted mt-0.5">
-            Log your own field visit directly or assign an incoming external client query to the team
+          <p className="text-[11px] text-vodacom-muted mt-0.5">
+            Log your own visit or assign an external query
           </p>
         </div>
         {currentUser && (
-          <div className="px-3 py-1.5 rounded-xl bg-vodacom-darker border border-white/10 text-[11px] text-slate-300 flex items-center gap-1.5 shrink-0">
-            <UserCheck size={13} className="text-vodacom-green" />
-            <span>Logged in:</span>
-            <strong className="text-white">{currentUser.full_name || currentUser.email}</strong>
+          <div className="px-2.5 py-1 rounded-lg bg-vodacom-darker border border-white/10 text-[10px] text-slate-300 flex items-center gap-1 shrink-0">
+            <UserCheck size={11} className="text-vodacom-green" />
+            <strong className="text-white truncate max-w-[110px]">
+              {currentUser.full_name || currentUser.email?.split('@')[0]}
+            </strong>
           </div>
         )}
       </div>
 
-      {/* ── 1. ORIENTATION MODE SELECTOR: Self-Logged vs Assign External Query ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* ── 1. COMPACT SEGMENTED MODE TOGGLE ── */}
+      <div className="grid grid-cols-2 gap-1.5 bg-vodacom-darker p-1 rounded-xl border border-white/10">
         <button
           type="button"
           onClick={() => handleModeSwitch('self')}
-          className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
+          className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
             ticketMode === 'self'
-              ? 'bg-vodacom-green/10 border-vodacom-green text-white shadow-lg shadow-vodacom-green/10'
-              : 'bg-vodacom-darker/60 border-white/10 text-vodacom-muted hover:text-white hover:border-white/20'
+              ? 'bg-vodacom-green text-white shadow'
+              : 'text-vodacom-muted hover:text-white'
           }`}
         >
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
-              <UserCheck size={14} className={ticketMode === 'self' ? 'text-vodacom-green' : 'text-vodacom-muted'} />
-              Engineer Self-Log / Walk-In
-            </span>
-            {ticketMode === 'self' && (
-              <span className="text-[10px] bg-vodacom-green text-black font-bold px-2 py-0.5 rounded-full">ACTIVE</span>
-            )}
-          </div>
-          <p className="text-[11px] text-slate-300 leading-relaxed">
-            Auto-fills your login details, marks ticket In-Progress, and records on-site check-in.
-          </p>
+          <UserCheck size={13} />
+          <span>Self-Log Visit</span>
         </button>
 
         <button
           type="button"
           onClick={() => handleModeSwitch('assign')}
-          className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
+          className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
             ticketMode === 'assign'
-              ? 'bg-vodacom-blue/15 border-vodacom-blue text-white shadow-lg shadow-vodacom-blue/10'
-              : 'bg-vodacom-darker/60 border-white/10 text-vodacom-muted hover:text-white hover:border-white/20'
+              ? 'bg-vodacom-blue text-white shadow'
+              : 'text-vodacom-muted hover:text-white'
           }`}
         >
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
-              <Users size={14} className={ticketMode === 'assign' ? 'text-vodacom-blue' : 'text-vodacom-muted'} />
-              External Query / Team Dispatch
-            </span>
-            {ticketMode === 'assign' && (
-              <span className="text-[10px] bg-vodacom-blue text-white font-bold px-2 py-0.5 rounded-full">ACTIVE</span>
-            )}
-          </div>
-          <p className="text-[11px] text-slate-300 leading-relaxed">
-            Assign an incoming office/client complaint to another engineer &amp; send WhatsApp dispatch.
-          </p>
+          <Users size={13} />
+          <span>Assign to Team</span>
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* ── 2. CLIENT & WALK-IN QUICK ENTRY ── */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* ── 2. CLIENT & OPTIONAL PRODUCT ── */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-[11px] font-bold text-vodacom-muted uppercase tracking-wider">
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[10px] font-bold text-vodacom-muted uppercase tracking-wider">
                 Client Customer <span className="text-red-400">*</span>
               </label>
               <button
                 type="button"
                 onClick={() => setShowQuickCustomer(!showQuickCustomer)}
-                className="text-[11px] font-semibold text-vodacom-green hover:underline flex items-center gap-1 cursor-pointer"
+                className="text-[10px] font-bold text-vodacom-green hover:underline flex items-center gap-0.5 cursor-pointer"
               >
-                <Plus size={12} />
-                <span>{showQuickCustomer ? 'Close Walk-In Form' : 'Quick Add Walk-In Client'}</span>
+                <Plus size={11} />
+                <span>{showQuickCustomer ? 'Close' : 'Walk-In Client'}</span>
               </button>
             </div>
-            <div className="relative mb-2">
+            <div className="relative mb-1.5">
               <input
                 type="text"
-                placeholder="Search customers by name, phone..."
-                className="w-full bg-vodacom-darker/60 border border-white/10 rounded-xl pl-9 pr-4 py-2 text-[12px] text-white placeholder-vodacom-muted focus:outline-none focus:ring-1 focus:ring-vodacom-blue transition-all"
+                placeholder="Filter customer..."
+                className="w-full bg-vodacom-darker/60 border border-white/10 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-vodacom-muted focus:outline-none focus:ring-1 focus:ring-vodacom-blue"
                 value={customerSearch}
                 onChange={e => setCustomerSearch(e.target.value)}
               />
-              <Search className="absolute left-3 top-2.5 text-vodacom-muted" size={13} />
+              <Search className="absolute left-2.5 top-2 text-vodacom-muted" size={12} />
             </div>
             <select
               required
-              className="w-full bg-vodacom-darker border border-white/10 rounded-xl p-3 text-[13px] text-white focus:outline-none focus:ring-1 focus:ring-vodacom-blue transition-all"
+              className="w-full bg-vodacom-darker border border-white/10 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-vodacom-blue"
               value={formData.customer_id}
               onChange={e => handleCustomerChange(e.target.value)}
             >
@@ -440,21 +379,21 @@ export default function NewServiceWorkPage() {
           </div>
 
           <div>
-            <label className="block text-[11px] font-bold text-vodacom-muted uppercase tracking-wider mb-1.5">
-              Related Product / Equipment (Optional)
+            <label className="block text-[10px] font-bold text-vodacom-muted uppercase tracking-wider mb-1">
+              Product / Equipment (Optional)
             </label>
-            <div className="relative mb-2">
+            <div className="relative mb-1.5">
               <input
                 type="text"
-                placeholder="Search products..."
-                className="w-full bg-vodacom-darker/60 border border-white/10 rounded-xl pl-9 pr-4 py-2 text-[12px] text-white placeholder-vodacom-muted focus:outline-none focus:ring-1 focus:ring-vodacom-blue transition-all"
+                placeholder="Filter product..."
+                className="w-full bg-vodacom-darker/60 border border-white/10 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-vodacom-muted focus:outline-none focus:ring-1 focus:ring-vodacom-blue"
                 value={productSearch}
                 onChange={e => setProductSearch(e.target.value)}
               />
-              <Search className="absolute left-3 top-2.5 text-vodacom-muted" size={13} />
+              <Search className="absolute left-2.5 top-2 text-vodacom-muted" size={12} />
             </div>
             <select
-              className="w-full bg-vodacom-darker border border-white/10 rounded-xl p-3 text-[13px] text-white focus:outline-none focus:ring-1 focus:ring-vodacom-blue transition-all"
+              className="w-full bg-vodacom-darker border border-white/10 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-vodacom-blue"
               value={formData.product_id}
               onChange={e => setFormData({ ...formData, product_id: e.target.value })}
             >
@@ -470,10 +409,10 @@ export default function NewServiceWorkPage() {
 
         {/* Inline Walk-In Customer Quick Creation Box */}
         {showQuickCustomer && (
-          <div className="p-4 rounded-xl bg-vodacom-darker border border-vodacom-green/30 space-y-3">
+          <div className="p-3.5 rounded-xl bg-vodacom-darker border border-vodacom-green/30 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-vodacom-green uppercase tracking-wider flex items-center gap-1.5">
-                <Plus size={13} /> New Walk-In / On-Site Client
+              <span className="text-[11px] font-bold text-vodacom-green uppercase tracking-wider flex items-center gap-1">
+                <Plus size={12} /> New Walk-In Client
               </span>
               <button
                 type="button"
@@ -483,32 +422,32 @@ export default function NewServiceWorkPage() {
                 <X size={14} />
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <input
                 type="text"
                 placeholder="Company / Client Name *"
-                className="bg-vodacom-surface border border-white/10 rounded-lg p-2.5 text-xs text-white"
+                className="bg-vodacom-surface border border-white/10 rounded-lg p-2 text-xs text-white"
                 value={quickCust.company_name}
                 onChange={e => setQuickCust({ ...quickCust, company_name: e.target.value })}
               />
               <input
                 type="text"
-                placeholder="Contact Person Name"
-                className="bg-vodacom-surface border border-white/10 rounded-lg p-2.5 text-xs text-white"
+                placeholder="Contact Person"
+                className="bg-vodacom-surface border border-white/10 rounded-lg p-2 text-xs text-white"
                 value={quickCust.contact_person}
                 onChange={e => setQuickCust({ ...quickCust, contact_person: e.target.value })}
               />
               <input
                 type="tel"
-                placeholder="Client Phone / WhatsApp Number"
-                className="bg-vodacom-surface border border-white/10 rounded-lg p-2.5 text-xs text-white"
+                placeholder="Client Phone"
+                className="bg-vodacom-surface border border-white/10 rounded-lg p-2 text-xs text-white"
                 value={quickCust.phone}
                 onChange={e => setQuickCust({ ...quickCust, phone: e.target.value })}
               />
               <input
                 type="text"
-                placeholder="Site Location / Address"
-                className="bg-vodacom-surface border border-white/10 rounded-lg p-2.5 text-xs text-white"
+                placeholder="Site Address"
+                className="bg-vodacom-surface border border-white/10 rounded-lg p-2 text-xs text-white"
                 value={quickCust.address}
                 onChange={e => setQuickCust({ ...quickCust, address: e.target.value })}
               />
@@ -518,35 +457,29 @@ export default function NewServiceWorkPage() {
                 type="button"
                 disabled={creatingCustomer}
                 onClick={handleCreateQuickCustomer}
-                className="px-4 py-2 bg-vodacom-green hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition-all cursor-pointer"
+                className="px-3.5 py-1.5 bg-vodacom-green hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition-all cursor-pointer"
               >
-                {creatingCustomer ? 'Saving Client...' : 'Save & Select Client'}
+                {creatingCustomer ? 'Saving...' : 'Save & Select Client'}
               </button>
             </div>
           </div>
         )}
 
-        {/* ── 3. ISSUE SUMMARY & QUICK WORK TAGS ── */}
+        {/* ── 3. ISSUE SUMMARY & COMPACT TAGS ── */}
         <div>
-          <label className="block text-[11px] font-bold text-vodacom-muted uppercase tracking-wider mb-1.5">
+          <label className="block text-[10px] font-bold text-vodacom-muted uppercase tracking-wider mb-1">
             Issue Summary / Work Description <span className="text-red-400">*</span>
           </label>
           <input
             required
             type="text"
-            className="w-full bg-vodacom-darker border border-white/10 rounded-xl p-3 text-[13px] text-white focus:outline-none focus:ring-1 focus:ring-vodacom-blue transition-all"
-            placeholder="e.g. CCTV DVR hard disk replacement, Network Switch Port failure, Routine AMC Checkup"
+            className="w-full bg-vodacom-darker border border-white/10 rounded-xl p-2.5 text-xs sm:text-[13px] text-white focus:outline-none focus:ring-1 focus:ring-vodacom-blue"
+            placeholder="e.g. CCTV DVR repair, Routine AMC Visit, Switch failure"
             value={formData.title}
             onChange={e => setFormData({ ...formData, title: e.target.value })}
           />
-          <div className="flex flex-wrap gap-1.5 mt-2">
-            {[
-              'AMC Routine Maintenance Visit',
-              'New Installation & Setup',
-              'Hardware Breakdown / Repair',
-              'Network / Cable Troubleshooting',
-              'Site Inspection & Survey',
-            ].map(tag => (
+          <div className="flex flex-wrap gap-1 mt-1.5">
+            {['AMC Visit', 'Installation', 'Breakdown Repair', 'Network / Cable', 'Inspection'].map(tag => (
               <button
                 key={tag}
                 type="button"
@@ -556,7 +489,7 @@ export default function NewServiceWorkPage() {
                     title: prev.title ? `${prev.title} - ${tag}` : tag,
                   }))
                 }
-                className="text-[10px] px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 transition-colors cursor-pointer"
+                className="text-[10px] px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 cursor-pointer"
               >
                 + {tag}
               </button>
@@ -564,38 +497,37 @@ export default function NewServiceWorkPage() {
           </div>
         </div>
 
-        {/* ── 4. BILLABLE VS UNDER AMC SECTION ── */}
-        <div className="p-4 rounded-2xl bg-vodacom-darker/70 border border-white/10 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <label className="text-[11px] font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-              <ShieldCheck size={14} className="text-vodacom-blue" />
-              <span>Service Billing Category (Billable vs Under AMC)</span>
+        {/* ── 4. BILLABLE VS UNDER AMC (COMPACT PILLS) ── */}
+        <div className="p-3.5 rounded-xl bg-vodacom-darker/70 border border-white/10 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-[10px] font-bold text-white uppercase tracking-wider flex items-center gap-1">
+              <ShieldCheck size={13} className="text-vodacom-blue" />
+              <span>Billing Category</span>
             </label>
-            {formData.customer_id && (
-              selectedCustomerAmcs.length > 0 ? (
-                <span className="text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                  <CheckCircle2 size={11} /> Active AMC Found ({selectedCustomerAmcs[0].contract_number})
+            {formData.customer_id &&
+              (selectedCustomerAmcs.length > 0 ? (
+                <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded-full flex items-center gap-1">
+                  <CheckCircle2 size={10} /> Active AMC ({selectedCustomerAmcs[0].contract_number})
                 </span>
               ) : (
-                <span className="text-[11px] font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 rounded-full">
-                  No Active AMC — Billable Client
+                <span className="text-[10px] font-semibold text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                  No Active AMC
                 </span>
-              )
-            )}
+              ))}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[
-              { id: 'under_amc', label: '🛡️ Under AMC', desc: 'Covered by AMC contract' },
-              { id: 'billable', label: '💰 Billable Visit', desc: 'Chargeable service/spares' },
-              { id: 'warranty', label: '🔧 Warranty', desc: 'Under product warranty' },
-              { id: 'free_service', label: '🤝 Free / Goodwill', desc: 'No-charge support visit' },
+              { id: 'under_amc', label: '🛡️ Under AMC' },
+              { id: 'billable', label: '💰 Billable' },
+              { id: 'warranty', label: '🔧 Warranty' },
+              { id: 'free_service', label: '🤝 Free Visit' },
             ].map(opt => (
               <button
                 key={opt.id}
                 type="button"
                 onClick={() => setFormData({ ...formData, billing_type: opt.id })}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`py-2 px-2.5 rounded-lg border text-xs font-bold text-center transition-all cursor-pointer ${
                   formData.billing_type === opt.id
                     ? opt.id === 'under_amc'
                       ? 'bg-emerald-500/15 border-emerald-500 text-white'
@@ -605,38 +537,30 @@ export default function NewServiceWorkPage() {
                     : 'bg-vodacom-surface/60 border-white/10 text-vodacom-muted hover:text-white'
                 }`}
               >
-                <div className="text-xs font-bold">{opt.label}</div>
-                <div className="text-[10px] opacity-80 mt-0.5">{opt.desc}</div>
+                {opt.label}
               </button>
             ))}
           </div>
 
           {formData.billing_type === 'under_amc' && (
-            <div className="pt-1">
-              <label className="block text-[10px] font-bold text-vodacom-muted uppercase tracking-wider mb-1">
-                AMC Contract Reference (Optional)
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. AMC-2026-0001"
-                className="w-full sm:w-72 bg-vodacom-surface border border-white/10 rounded-xl p-2.5 text-xs text-white"
-                value={formData.amc_contract_number}
-                onChange={e => setFormData({ ...formData, amc_contract_number: e.target.value })}
-              />
-            </div>
+            <input
+              type="text"
+              placeholder="AMC Contract # (e.g. AMC-2026-0001)"
+              className="w-full sm:w-64 bg-vodacom-surface border border-white/10 rounded-lg p-2 text-xs text-white"
+              value={formData.amc_contract_number}
+              onChange={e => setFormData({ ...formData, amc_contract_number: e.target.value })}
+            />
           )}
 
           {formData.billing_type === 'billable' && (
-            <div className="pt-1">
-              <label className="block text-[10px] font-bold text-amber-400 uppercase tracking-wider mb-1 flex items-center gap-1">
-                <IndianRupee size={11} /> Estimated Visit / Service Charge (₹) (Optional)
-              </label>
+            <div className="flex items-center gap-2">
+              <IndianRupee size={13} className="text-amber-400 shrink-0" />
               <input
                 type="number"
                 min="0"
                 step="0.01"
-                placeholder="e.g. 500 or 1500"
-                className="w-full sm:w-72 bg-vodacom-surface border border-amber-500/30 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-400"
+                placeholder="Est. Visit / Service Charge ₹ (Optional)"
+                className="w-full sm:w-64 bg-vodacom-surface border border-amber-500/30 rounded-lg p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-400"
                 value={formData.estimated_charge}
                 onChange={e => setFormData({ ...formData, estimated_charge: e.target.value })}
               />
@@ -644,182 +568,172 @@ export default function NewServiceWorkPage() {
           )}
         </div>
 
-        {/* ── 5. ENGINEER DETAILS (AUTO-FILLED FROM LOGIN, CHANGEABLE FOR TEAM ASSIGNMENT) ── */}
-        <div className="p-4 rounded-2xl bg-vodacom-darker/70 border border-white/10 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <div className="text-[11px] font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-                <UserCheck size={14} className="text-vodacom-green" />
-                <span>Assigned Engineer / Person on Duty</span>
+        {/* ── 5. ENGINEER DETAILS (COMPACT BAR BY DEFAULT ON MOBILE, EXPANDABLE TO REASSIGN) ── */}
+        <div className="p-3.5 rounded-xl bg-vodacom-darker/70 border border-white/10 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <UserCheck size={14} className="text-vodacom-green shrink-0" />
+              <div className="truncate">
+                <span className="text-[10px] font-bold text-vodacom-muted uppercase tracking-wider block">
+                  Engineer on Duty
+                </span>
+                <span className="text-xs font-bold text-white truncate">
+                  {formData.person_on_duty || 'Unassigned'}
+                  {formData.technician_mobile ? ` • 📞 ${formData.technician_mobile}` : ''}
+                </span>
               </div>
-              <p className="text-[10px] text-vodacom-muted mt-0.5">
-                Auto-filled from your login, or click any team member below to assign/transfer this ticket
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowEngineerEditor(!showEngineerEditor)}
+              className="px-2.5 py-1 rounded-lg bg-vodacom-surface border border-white/10 text-[11px] font-semibold text-vodacom-blue hover:text-white flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <span>{showEngineerEditor ? 'Done' : 'Change / Reassign'}</span>
+              {showEngineerEditor ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+            </button>
+          </div>
+
+          {showEngineerEditor && (
+            <div className="pt-2 border-t border-white/10 space-y-3">
+              {teamMembers.length > 0 && (
+                <div>
+                  <span className="block text-[10px] text-vodacom-muted uppercase tracking-wider mb-1">
+                    Tap Team Member to Assign:
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {teamMembers.map((member: any, idx: number) => {
+                      const isSelected =
+                        formData.person_on_duty.trim().toLowerCase() === (member.name || '').trim().toLowerCase();
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            setFormData(prev => ({
+                              ...prev,
+                              person_on_duty: member.name || '',
+                              technician_mobile: member.phone || prev.technician_mobile,
+                            }));
+                            if (!member.is_current_user) {
+                              setTicketMode('assign');
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer flex items-center gap-1 ${
+                            isSelected
+                              ? 'bg-vodacom-green/20 border-vodacom-green text-white'
+                              : 'bg-vodacom-surface border-white/10 text-slate-300'
+                          }`}
+                        >
+                          <span>{member.name}</span>
+                          {member.is_current_user && (
+                            <span className="text-[9px] bg-vodacom-green/30 text-vodacom-green px-1 rounded">You</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold text-vodacom-muted uppercase tracking-wider mb-1">
+                    Engineer Name
+                  </label>
+                  <input
+                    type="text"
+                    className="w-full bg-vodacom-surface border border-white/10 rounded-lg p-2.5 text-xs text-white"
+                    placeholder="Engineer name..."
+                    value={formData.person_on_duty}
+                    onChange={e => setFormData({ ...formData, person_on_duty: e.target.value })}
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-vodacom-muted uppercase tracking-wider mb-1 flex items-center gap-1">
+                    <Phone size={11} className="text-vodacom-green" />
+                    <span>Engineer Mobile</span>
+                  </label>
+                  <input
+                    type="tel"
+                    className="w-full bg-vodacom-surface border border-white/10 rounded-lg p-2.5 text-xs text-white"
+                    placeholder="e.g. 9876543210"
+                    value={formData.technician_mobile}
+                    onChange={e => setFormData({ ...formData, technician_mobile: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <p className="text-[10px] text-emerald-400/90 flex items-center gap-1">
+                <CheckCircle2 size={11} className="shrink-0" />
+                <span>You can dispatch this job card via WhatsApp directly to your saved contacts on the next screen.</span>
               </p>
             </div>
-          </div>
-
-          {/* Team Member Quick Selector Pills */}
-          {teamMembers.length > 0 && (
-            <div>
-              <span className="block text-[10px] text-vodacom-muted uppercase tracking-wider mb-1.5">
-                Quick Select Engineer from Team:
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {teamMembers.map((member: any, idx: number) => {
-                  const isSelected =
-                    formData.person_on_duty.trim().toLowerCase() === (member.name || '').trim().toLowerCase();
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setFormData(prev => ({
-                          ...prev,
-                          person_on_duty: member.name || '',
-                          technician_mobile: member.phone || prev.technician_mobile,
-                        }));
-                        if (!member.is_current_user) {
-                          setTicketMode('assign');
-                          setCheckInOnSiteNow(false);
-                        }
-                      }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1.5 ${
-                        isSelected
-                          ? 'bg-vodacom-green/20 border-vodacom-green text-white'
-                          : 'bg-vodacom-surface border-white/10 text-slate-300 hover:border-white/30'
-                      }`}
-                    >
-                      <span>{member.name}</span>
-                      {member.is_current_user && (
-                        <span className="text-[9px] bg-vodacom-green/30 text-vodacom-green px-1.5 py-0.2 rounded">
-                          You
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11px] font-bold text-vodacom-muted uppercase tracking-wider mb-1.5">
-                Engineer Name (Editable)
-              </label>
-              <input
-                type="text"
-                className="w-full bg-vodacom-surface border border-white/10 rounded-xl p-3 text-[13px] text-white focus:outline-none focus:ring-1 focus:ring-vodacom-blue"
-                placeholder="Type or edit engineer name..."
-                value={formData.person_on_duty}
-                onChange={e => setFormData({ ...formData, person_on_duty: e.target.value })}
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-vodacom-muted uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
-                <Phone size={12} className="text-vodacom-green" />
-                <span>Engineer Mobile Number</span>
-              </label>
-              <input
-                type="tel"
-                className="w-full bg-vodacom-surface border border-white/10 rounded-xl p-3 text-[13px] text-white focus:outline-none focus:ring-1 focus:ring-vodacom-green"
-                placeholder="e.g. 9876543210"
-                value={formData.technician_mobile}
-                onChange={e => setFormData({ ...formData, technician_mobile: e.target.value })}
-              />
-            </div>
-          </div>
-
-          {ticketMode === 'self' && (
-            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer pt-1">
-              <input
-                type="checkbox"
-                checked={notifyEngineerOnSelf}
-                onChange={e => setNotifyEngineerOnSelf(e.target.checked)}
-                className="rounded border-white/20 bg-vodacom-darker text-vodacom-green focus:ring-vodacom-green"
-              />
-              <span>Also send WhatsApp job card alert to this engineer number</span>
-            </label>
           )}
         </div>
 
-        {/* ── 6. SITE CHECK-IN NOTE (CLICKABLE AFTER TICKET GENERATION) ── */}
-        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <MapPin size={18} className="text-amber-400 shrink-0 mt-0.5" />
-            <div>
-              <div className="text-xs font-bold text-white uppercase tracking-wide">
-                Site Check-In &amp; Arrival Timing (Recorded After Ticket Generation)
-              </div>
-              <p className="text-[11px] text-slate-300 mt-0.5">
-                Ticket creation time is recorded now. Once generated, open the ticket upon reaching the client site and click <strong>&ldquo;Mark Reached Site&rdquo;</strong> to record or update your actual on-site arrival timestamp &amp; GPS.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* ── 7. PRIORITY, STATUS & DUE DATE ── */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {/* ── 6. PRIORITY, STATUS & DUE DATE (COMPACT ROW) ── */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div>
-            <label className="block text-[11px] font-bold text-vodacom-muted uppercase tracking-wider mb-1.5">
+            <label className="block text-[10px] font-bold text-vodacom-muted uppercase tracking-wider mb-1">
               Priority
             </label>
             <select
-              className="w-full bg-vodacom-darker border border-white/10 rounded-xl p-3 text-[13px] text-white focus:outline-none focus:ring-1 focus:ring-vodacom-blue"
+              className="w-full bg-vodacom-darker border border-white/10 rounded-xl p-2.5 text-xs text-white"
               value={formData.priority}
               onChange={e => setFormData({ ...formData, priority: e.target.value })}
             >
               <option value="low">Low</option>
               <option value="medium">Medium</option>
               <option value="high">High</option>
-              <option value="critical">Critical (ASAP)</option>
+              <option value="critical">Critical</option>
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-bold text-vodacom-muted uppercase tracking-wider mb-1.5">
+            <label className="block text-[10px] font-bold text-vodacom-muted uppercase tracking-wider mb-1">
               Initial Status
             </label>
             <select
-              className="w-full bg-vodacom-darker border border-white/10 rounded-xl p-3 text-[13px] text-white focus:outline-none focus:ring-1 focus:ring-vodacom-blue"
-              value={checkInOnSiteNow ? 'in_progress' : formData.status}
+              className="w-full bg-vodacom-darker border border-white/10 rounded-xl p-2.5 text-xs text-white"
+              value={formData.status}
               onChange={e => setFormData({ ...formData, status: e.target.value })}
             >
-              <option value="open">Open (New Query)</option>
-              <option value="in_progress">In Progress (Active Visit)</option>
+              <option value="open">Open</option>
+              <option value="in_progress">In Progress</option>
             </select>
           </div>
-          <div>
-            <label className="block text-[11px] font-bold text-vodacom-muted uppercase tracking-wider mb-1.5">
+          <div className="col-span-2 sm:col-span-1">
+            <label className="block text-[10px] font-bold text-vodacom-muted uppercase tracking-wider mb-1">
               Due Date (Optional)
             </label>
             <input
               type="date"
-              className="w-full bg-vodacom-darker border border-white/10 rounded-xl p-3 text-[13px] text-white focus:outline-none focus:ring-1 focus:ring-vodacom-blue"
+              className="w-full bg-vodacom-darker border border-white/10 rounded-xl p-2.5 text-xs text-white"
               value={formData.due_date}
               onChange={e => setFormData({ ...formData, due_date: e.target.value })}
             />
           </div>
         </div>
 
-        <div className="flex justify-end gap-3 pt-4 text-[12px] font-bold uppercase tracking-wider">
+        <p className="text-[11px] text-amber-400/90 flex items-center gap-1.5 px-1">
+          <MapPin size={12} className="shrink-0" />
+          <span>After generating the ticket, tap &ldquo;Mark Reached Site&rdquo; inside the ticket upon reaching the site.</span>
+        </p>
+
+        <div className="flex justify-end gap-2.5 pt-2 text-xs font-bold uppercase tracking-wider">
           <button
             type="button"
             onClick={() => router.push('/service-work')}
-            className="px-5 py-2.5 border border-white/10 hover:bg-white/5 text-vodacom-text rounded-xl transition-all"
+            className="px-4 py-2.5 border border-white/10 hover:bg-white/5 text-vodacom-text rounded-xl transition-all"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="px-6 py-2.5 bg-vodacom-green hover:bg-emerald-500 text-white rounded-xl transition-all shadow-lg shadow-vodacom-green/15 border-none cursor-pointer disabled:opacity-50"
+            className="flex-1 sm:flex-initial px-6 py-2.5 bg-vodacom-green hover:bg-emerald-500 text-white rounded-xl transition-all shadow-lg shadow-vodacom-green/15 border-none cursor-pointer disabled:opacity-50"
           >
-            {saving
-              ? 'Creating Ticket...'
-              : ticketMode === 'self'
-              ? 'Start & Log My Service Ticket'
-              : 'Create & Assign Ticket'}
+            {saving ? 'Creating...' : ticketMode === 'self' ? 'Generate My Ticket' : 'Create & Assign'}
           </button>
         </div>
       </form>
