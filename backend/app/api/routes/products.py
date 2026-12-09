@@ -61,11 +61,6 @@ def create_product(
         func.lower(func.trim(Product.name)) == clean_name.lower()
     ).first()
 
-    if not existing and product.sku:
-        existing = db.query(Product).filter(
-            func.lower(func.trim(Product.sku)) == product.sku.strip().lower()
-        ).first()
-
     if existing:
         if allow_update_existing:
             # Smart Upsert: Update existing product instead of creating duplicate
