@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Users, Package,
   FileText, ShieldCheck, LogOut, Zap, Wrench, Megaphone,
-  PackageCheck, UserCog, X, Mail, ClipboardList
+  PackageCheck, UserCog, X, Mail, ClipboardList, Building2
 } from 'lucide-react';
 import clsx from 'clsx';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -24,6 +24,7 @@ const NAV_SERVICES = [
   { href: '/amc',          label: 'AMC Contracts',   icon: ShieldCheck, module: 'amc' },
   { href: '/service-work', label: 'Service Work',    icon: Wrench,      module: 'service-work' },
   { href: '/enquiries',    label: 'Sales Enquiries', icon: Megaphone,   module: 'enquiries' },
+  { href: '/vendors',      label: 'Vendor Details',  icon: Building2,   module: 'vendors' },
   { href: '/reminders',    label: 'Reminders & Logs',icon: Mail,        module: 'reminders' },
 ];
 

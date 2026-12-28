@@ -53,6 +53,7 @@ from app.api.routes.notifications import router as notifications_router
 from app.api.routes.chat import router as chat_router
 from app.api.routes.reminders import router as reminders_router
 from app.api.routes.purchase_order import router as purchase_order_router
+from app.api.routes.vendors import router as vendors_router
 
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 app.include_router(customers_router, prefix="/api/customers", tags=["customers"])
@@ -65,6 +66,7 @@ app.include_router(notifications_router, prefix="/api/notifications", tags=["not
 app.include_router(chat_router, prefix="/api/chat", tags=["chat"])
 app.include_router(reminders_router, prefix="/api/reminders", tags=["reminders"])
 app.include_router(purchase_order_router, prefix="/api/purchase-orders", tags=["purchase_orders"])
+app.include_router(vendors_router, prefix="/api/vendors", tags=["vendors"])
 
 from app.api.routes.whatsapp_webhook import router as whatsapp_webhook_router
 app.include_router(whatsapp_webhook_router, prefix="/api/whatsapp", tags=["whatsapp"])

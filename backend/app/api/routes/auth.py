@@ -16,7 +16,7 @@ router = APIRouter()
 ALL_MODULES = [
     "dashboard", "customers", "products", "invoices",
     "challan", "purchase-orders", "amc", "service-work",
-    "enquiries", "reminders"
+    "enquiries", "vendors", "reminders"
 ]
 
 from sqlalchemy import func

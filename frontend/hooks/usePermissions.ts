@@ -12,6 +12,7 @@ export const ALL_MODULES = [
   { slug: 'amc',             label: 'AMC Contracts',        path: '/amc' },
   { slug: 'service-work',    label: 'Service Work',         path: '/service-work' },
   { slug: 'enquiries',       label: 'Sales Enquiries',      path: '/enquiries' },
+  { slug: 'vendors',         label: 'Vendor Details',       path: '/vendors' },
   { slug: 'reminders',       label: 'Reminders & Mail Logs', path: '/reminders' },
 ] as const;
 

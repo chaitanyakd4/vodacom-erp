@@ -105,7 +105,7 @@ def _get_ipv4_host(hostname: str) -> str:
     return hostname
 
 
-def _send_via_smtplib(to_email: str, subject: str, html_content: str, attachments: Optional[list] = None) -> bool:
+def _send_via_smtplib(to_email: str, subject: str, html_content: str, attachments: Optional[list] = None, cc_email: Optional[str] = None) -> bool:
     """Fallback synchronous SMTP sender using Python standard library smtplib with attachment support."""
     try:
         from email.mime.base import MIMEBase
@@ -126,6 +126,11 @@ def _send_via_smtplib(to_email: str, subject: str, html_content: str, attachment
         msg["From"] = f"{from_name} <{sender_email}>"
         msg["Reply-To"] = sender_email
         msg["To"] = to_email
+        cc_recipients = []
+        if cc_email and cc_email.strip():
+            cc_recipients = [addr.strip() for addr in cc_email.replace(";", ",").split(",") if addr.strip()]
+            if cc_recipients:
+                msg["Cc"] = ", ".join(cc_recipients)
         msg.attach(MIMEText(html_content, "html"))
 
         if attachments:
@@ -147,7 +152,8 @@ def _send_via_smtplib(to_email: str, subject: str, html_content: str, attachment
         if not recipients:
             raise ValueError(f"No valid recipient email address provided: '{to_email}'")
 
-        server.sendmail(sender_email, recipients, msg.as_string())
+        all_recipients = recipients + cc_recipients
+        server.sendmail(sender_email, all_recipients, msg.as_string())
         server.quit()
         logging.info(f"[SMTPLIB] Sent email from {sender_email} to {recipients} with {len(attachments or [])} attachment(s)")
         return True
@@ -313,6 +319,63 @@ async def send_custom_reminder_email(to_email: str, subject: str, body_text: str
         return await asyncio.to_thread(_send_via_smtplib, to_email, subject, html_content, attachments)
     except Exception as e:
         logging.error(f"Failed to send email to {to_email}: {e}")
+        raise e
+
+
+async def send_vendor_email(
+    to_email: str,
+    subject: str,
+    body_text: str,
+    vendor_name: str = "",
+    issue_type: str = "General Query",
+    cc_email: Optional[str] = None,
+    sent_by_email: Optional[str] = None,
+):
+    """
+    Sends an issue/support/enquiry email directly to a vendor.
+    """
+    if is_dummy_smtp():
+        logging.info(f"SIMULATED VENDOR EMAIL to {to_email} (CC: {cc_email}): [{issue_type}] {subject}")
+        print(f"\n=======================================================")
+        print(f"SIMULATED VENDOR EMAIL TO: {to_email}")
+        if cc_email:
+            print(f"CC: {cc_email}")
+        print(f"Vendor: {vendor_name} | Category: {issue_type}")
+        print(f"Subject: {subject}")
+        print(f"Body:\n{body_text}")
+        print(f"=======================================================\n")
+        return True
+
+    formatted_body = body_text.replace("\n", "<br>")
+    reply_line = f"<p style='margin: 2px 0; font-size: 11px; color: #64748b;'>Sent by: <strong>{sent_by_email}</strong></p>" if sent_by_email else ""
+    vendor_badge = f"<span style='display:inline-block; background:#eff6ff; color:#1B3A8C; font-size:11px; font-weight:bold; padding:3px 10px; border-radius:999px; border:1px solid #bfdbfe;'>{issue_type}</span>" if issue_type else ""
+
+    html_content = f"""
+    <div style="font-family: Arial, sans-serif; max-width: 650px; margin: 0 auto; padding: 25px; border: 1px solid #e2e8f0; border-radius: 10px; background-color: #ffffff;">
+        <div style="border-bottom: 2px solid #1B3A8C; padding-bottom: 15px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <h2 style="color: #1B3A8C; margin: 0; font-size: 21px;">Vodacom Technologies Pvt. Ltd.</h2>
+                <p style="color: #64748b; margin: 4px 0 0 0; font-size: 12px;">Vendor Support &amp; Escalation Desk</p>
+            </div>
+            <div style="margin-top: 6px;">{vendor_badge}</div>
+        </div>
+        {f"<p style='font-size: 13px; color: #475569; margin: 0 0 12px 0;'>Dear <strong>{vendor_name}</strong> Team,</p>" if vendor_name else ""}
+        <div style="color: #1e293b; font-size: 14px; line-height: 1.65;">
+            {formatted_body}
+        </div>
+        <div style="margin-top: 28px; padding-top: 14px; border-top: 1px solid #e2e8f0; font-size: 11px; color: #64748b; line-height: 1.6;">
+            {reply_line}
+            <p style="margin: 4px 0 0 0; font-weight: bold; color: #1B3A8C;">Vodacom Technologies Pvt. Ltd.</p>
+            <p style="margin: 2px 0;">205 LGF, Sant Nagar, East of Kailash, New Delhi - 110065 | Tel: 011-42032009 / 42032010</p>
+            <p style="margin: 2px 0;">Email: <a href="mailto:sales@vodacom.in" style="color: #1B3A8C; text-decoration: none;">sales@vodacom.in</a> | Web: <a href="https://www.vodacom.in" style="color: #1B3A8C; text-decoration: none;">www.vodacom.in</a> | GSTIN: <span style="font-weight: bold; color: #4338ca;">07AACCV8995J1ZI</span></p>
+        </div>
+    </div>
+    """
+
+    try:
+        return await asyncio.to_thread(_send_via_smtplib, to_email, subject, html_content, None, cc_email)
+    except Exception as e:
+        logging.error(f"Failed to send vendor email to {to_email}: {e}")
         raise e
 
 

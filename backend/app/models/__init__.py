@@ -14,6 +14,7 @@ from . import challan # noqa: F401
 from . import notification # noqa: F401
 from . import reminder # noqa: F401
 from . import purchase_order # noqa: F401
+from . import vendor # noqa: F401
 
 __all__ = [
 	"amc",
@@ -27,5 +28,6 @@ __all__ = [
     "notification",
     "reminder",
     "purchase_order",
+    "vendor",
 ]
 

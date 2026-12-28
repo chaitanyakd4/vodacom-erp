@@ -95,6 +95,7 @@ function TopBar({ onToggleMobileMenu }: { onToggleMobileMenu: () => void }) {
     '/amc':       'AMC Contracts',
     '/service-work': 'Service Work Tracker',
     '/enquiries': 'Sales Enquiries & Quotes',
+    '/vendors':   'Vendor Details',
     '/reminders': 'Reminders & Mail Logs',
     '/challan':         'Delivery Challans',
     '/purchase-orders': 'Purchase Orders',
