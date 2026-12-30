@@ -13,6 +13,7 @@ import {
   Clock,
   CheckCircle2,
   AlertCircle,
+  Upload,
 } from 'lucide-react';
 import api from '../../lib/api';
 import { Table } from '../../components/ui/Table';
@@ -120,13 +121,23 @@ export default function VendorsPage() {
             Vendor contacts, addresses, support numbers &amp; direct issue escalation emails
           </p>
         </div>
-        <Link
-          href="/vendors/new"
-          className="bg-vodacom-green hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wider px-3.5 py-2.5 rounded-xl transition-all shadow-lg shadow-vodacom-green/15 flex items-center gap-1.5 shrink-0"
-        >
-          <Plus size={14} />
-          <span>Add Vendor</span>
-        </Link>
+        <div className="flex items-center gap-2 shrink-0">
+          <Link
+            href="/vendors/import"
+            className="bg-vodacom-surface hover:bg-white/5 border border-white/10 text-white text-xs font-bold uppercase tracking-wider px-3 py-2.5 rounded-xl transition-all flex items-center gap-1.5"
+          >
+            <Upload size={14} />
+            <span className="hidden sm:inline">Import Excel</span>
+            <span className="sm:hidden">Import</span>
+          </Link>
+          <Link
+            href="/vendors/new"
+            className="bg-vodacom-green hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wider px-3.5 py-2.5 rounded-xl transition-all shadow-lg shadow-vodacom-green/15 flex items-center gap-1.5"
+          >
+            <Plus size={14} />
+            <span>Add Vendor</span>
+          </Link>
+        </div>
       </div>
 
       {/* Tabs + Search */}
