@@ -24,6 +24,51 @@ def create_customer(customer: CustomerCreate, db: Session = Depends(get_db)):
     db.refresh(db_customer)
     return db_customer
 
+def _norm_location(val: Optional[str]) -> str:
+    """Normalize an address/location string for branch-aware matching."""
+    if not val:
+        return ""
+    s = " ".join(str(val).strip().lower().split())
+    return "" if s in ("n/a", "na", "-", "unknown") else s
+
+
+def _find_matching_customer(db: Session, clean_company: str, clean_address: Optional[str], clean_gstin: Optional[str]):
+    """
+    Branch-aware duplicate check:
+    Two branches sharing the same company_name or GSTIN but having DIFFERENT
+    addresses/locations are kept as separate records.
+    """
+    from sqlalchemy import func
+
+    norm_addr = _norm_location(clean_address)
+
+    # First gather candidates matching company_name (case-insensitive, trimmed)
+    candidates = db.query(Customer).filter(
+        func.lower(func.trim(Customer.company_name)) == clean_company.lower()
+    ).all()
+
+    # Also check GSTIN candidates only if they have the same location (or no location)
+    if clean_gstin and not candidates:
+        candidates = db.query(Customer).filter(
+            func.lower(func.trim(Customer.gstin)) == clean_gstin.lower()
+        ).all()
+
+    for c in candidates:
+        existing_addr = _norm_location(c.address)
+        # Same company & same location -> duplicate (update existing)
+        if norm_addr and existing_addr and norm_addr == existing_addr:
+            return c
+        # Both have no location -> duplicate (update existing)
+        if not norm_addr and not existing_addr:
+            return c
+        # Incoming row has no location at all, match only if single existing record with same name
+        if not norm_addr and len(candidates) == 1:
+            return c
+
+    # Different location/address -> separate branch, return None so a new record is created
+    return None
+
+
 @router.post("/import/excel")
 @router.post("/import/excel/")
 async def import_customers_from_excel(file: UploadFile = File(...), db: Session = Depends(get_db)):
@@ -82,11 +127,7 @@ async def import_customers_from_excel(file: UploadFile = File(...), db: Session 
         gstin = get_cell(row, "gstin", "gst_no", "gst", "gst_number")
         clean_gstin = str(gstin).strip() if gstin else None
 
-        existing = None
-        if clean_gstin:
-            existing = db.query(Customer).filter(func.lower(func.trim(Customer.gstin)) == clean_gstin.lower()).first()
-        if not existing:
-            existing = db.query(Customer).filter(func.lower(func.trim(Customer.company_name)) == clean_company.lower()).first()
+        existing = _find_matching_customer(db, clean_company, clean_address, clean_gstin)
 
         if existing:
             existing.company_name = clean_company
@@ -233,11 +274,7 @@ def save_imported_customers(request: CustomerImportSaveRequest, db: Session = De
         clean_state_code = row.state_code.strip() if row.state_code and row.state_code.strip() else None
         clean_gstin = row.gstin.strip() if row.gstin and row.gstin.strip() else None
 
-        existing = None
-        if clean_gstin:
-            existing = db.query(Customer).filter(func.lower(func.trim(Customer.gstin)) == clean_gstin.lower()).first()
-        if not existing:
-            existing = db.query(Customer).filter(func.lower(func.trim(Customer.company_name)) == clean_company.lower()).first()
+        existing = _find_matching_customer(db, clean_company, clean_address, clean_gstin)
 
         if existing:
             existing.company_name = clean_company

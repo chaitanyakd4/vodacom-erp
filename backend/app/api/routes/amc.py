@@ -334,7 +334,29 @@ def import_amc_save(payload: AmcImportSaveRequest, db: Session = Depends(get_db)
 
         company_name = (row.client_company or "").strip()
         if not cust_id and company_name:
-            existing_cust = db.query(Customer).filter(func.lower(func.trim(Customer.company_name)) == company_name.lower()).first()
+            incoming_addr = " ".join(str(row.company_address or "").strip().lower().split())
+            if incoming_addr in ("n/a", "na", "-", "unknown"):
+                incoming_addr = ""
+
+            candidates = db.query(Customer).filter(
+                func.lower(func.trim(Customer.company_name)) == company_name.lower()
+            ).all()
+
+            existing_cust = None
+            for c in candidates:
+                c_addr = " ".join(str(c.address or "").strip().lower().split())
+                if c_addr in ("n/a", "na", "-", "unknown"):
+                    c_addr = ""
+                if incoming_addr and c_addr and incoming_addr == c_addr:
+                    existing_cust = c
+                    break
+                if not incoming_addr and not c_addr:
+                    existing_cust = c
+                    break
+                if not incoming_addr and len(candidates) == 1:
+                    existing_cust = c
+                    break
+
             if existing_cust:
                 # Update blank/placeholder customer contact info if supplied
                 if row.contact_person and row.contact_person.strip() and existing_cust.contact_person in (None, "", "Unknown Contact"):
