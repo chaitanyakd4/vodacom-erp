@@ -211,34 +211,86 @@ async def preview_vendors_excel(file: UploadFile = File(...)):
 
 @router.post("/import/save")
 def save_imported_vendors(payload: VendorImportSaveRequest, db: Session = Depends(get_db)):
-    saved = 0
+    from sqlalchemy import func
+
+    created = 0
+    updated = 0
     skipped = 0
     for row in payload.vendors:
         name = (row.company_name or "").strip()
         if not name:
             skipped += 1
             continue
-        db_vendor = Vendor(
-            company_name=name,
-            contact_person=(row.contact_person or "").strip() or None,
-            category=(row.category or "General").strip() or "General",
-            phone=(row.phone or "").strip() or None,
-            alt_phone=(row.alt_phone or "").strip() or None,
-            email=(row.email or "").strip() or None,
-            secondary_email=(row.secondary_email or "").strip() or None,
-            gstin=(row.gstin or "").strip() or None,
-            city_state=(row.city_state or "").strip() or None,
-            address=(row.address or "").strip() or None,
-            website=(row.website or "").strip() or None,
-            notes=(row.notes or "").strip() or None,
-        )
-        db.add(db_vendor)
-        saved += 1
+
+        clean_contact = (row.contact_person or "").strip() or None
+        clean_category = (row.category or "").strip() or None
+        clean_phone = (row.phone or "").strip() or None
+        clean_alt_phone = (row.alt_phone or "").strip() or None
+        clean_email = (row.email or "").strip() or None
+        clean_secondary_email = (row.secondary_email or "").strip() or None
+        clean_gstin = (row.gstin or "").strip() or None
+        clean_city_state = (row.city_state or "").strip() or None
+        clean_address = (row.address or "").strip() or None
+        clean_website = (row.website or "").strip() or None
+        clean_notes = (row.notes or "").strip() or None
+
+        existing = None
+        if clean_gstin:
+            existing = db.query(Vendor).filter(func.lower(func.trim(Vendor.gstin)) == clean_gstin.lower()).first()
+        if not existing:
+            existing = db.query(Vendor).filter(func.lower(func.trim(Vendor.company_name)) == name.lower()).first()
+
+        if existing:
+            existing.company_name = name
+            if clean_contact:
+                existing.contact_person = clean_contact
+            if clean_category and (clean_category != "General" or not existing.category):
+                existing.category = clean_category
+            if clean_phone:
+                existing.phone = clean_phone
+            if clean_alt_phone:
+                existing.alt_phone = clean_alt_phone
+            if clean_email:
+                existing.email = clean_email
+            if clean_secondary_email:
+                existing.secondary_email = clean_secondary_email
+            if clean_gstin:
+                existing.gstin = clean_gstin
+            if clean_city_state:
+                existing.city_state = clean_city_state
+            if clean_address:
+                existing.address = clean_address
+            if clean_website:
+                existing.website = clean_website
+            if clean_notes:
+                existing.notes = clean_notes
+            updated += 1
+        else:
+            db_vendor = Vendor(
+                company_name=name,
+                contact_person=clean_contact,
+                category=clean_category or "General",
+                phone=clean_phone,
+                alt_phone=clean_alt_phone,
+                email=clean_email,
+                secondary_email=clean_secondary_email,
+                gstin=clean_gstin,
+                city_state=clean_city_state,
+                address=clean_address,
+                website=clean_website,
+                notes=clean_notes,
+            )
+            db.add(db_vendor)
+            db.flush()
+            created += 1
 
     db.commit()
+    total = created + updated
     return {
-        "message": f"Successfully imported {saved} vendor(s).",
-        "count": saved,
+        "message": f"Import complete: {created} added, {updated} updated.",
+        "count": total,
+        "created": created,
+        "updated": updated,
         "skipped": skipped,
     }
 

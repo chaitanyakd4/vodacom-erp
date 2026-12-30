@@ -61,6 +61,7 @@ export default function ImportVendorsPage() {
   const [detectedColumns, setDetectedColumns] = useState<string[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [successCount, setSuccessCount] = useState(0);
+  const [importSummary, setImportSummary] = useState<{ created: number; updated: number }>({ created: 0, updated: 0 });
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -117,6 +118,10 @@ export default function ImportVendorsPage() {
     try {
       const response = await api.post('/api/vendors/import/save', { vendors: validRows });
       setSuccessCount(response.data.count || validRows.length);
+      setImportSummary({
+        created: response.data.created ?? validRows.length,
+        updated: response.data.updated ?? 0,
+      });
       setStep(3);
     } catch (error: any) {
       const detail = error?.response?.data?.detail;
@@ -361,7 +366,8 @@ export default function ImportVendorsPage() {
           <div>
             <h2 className="text-lg font-bold text-white">Vendors Imported Successfully!</h2>
             <p className="text-xs text-vodacom-muted mt-1">
-              <strong className="text-white">{successCount}</strong> vendor(s) have been saved to your Vendor Details directory.
+              <strong className="text-emerald-400">{importSummary.created}</strong> new vendor(s) added,{' '}
+              <strong className="text-vodacom-blue">{importSummary.updated}</strong> existing vendor(s) updated (no duplicates created).
             </p>
           </div>
           <div className="flex justify-center gap-3 pt-2">

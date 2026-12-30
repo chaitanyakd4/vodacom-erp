@@ -49,46 +49,88 @@ async def import_customers_from_excel(file: UploadFile = File(...), db: Session 
                     return val
         return None
 
-    imported = 0
+    from sqlalchemy import func
+
+    created = 0
+    updated = 0
     for row in ws.iter_rows(min_row=2):
         company_name = get_cell(row, "company_name", "company", "firm_name", "firm", "client_name")
         contact_person = get_cell(row, "contact_person", "contact", "name", "person", "proprietor")
-        
+
         # Check required fields
         if not company_name:
             continue
-        
-        # Fallback values if contact person or phone/address are missing
-        final_contact = str(contact_person).strip() if contact_person else "Unknown Contact"
-        
+
+        clean_company = str(company_name).strip()
+        if not clean_company:
+            continue
+
+        clean_contact = str(contact_person).strip() if contact_person else None
         phone = get_cell(row, "phone", "mobile", "phone_number", "contact_no", "contact_number")
-        final_phone = str(phone).strip() if phone else "N/A"
-        
+        clean_phone = str(phone).strip() if phone else None
         address = get_cell(row, "address", "location", "office_address", "billing_address")
-        final_address = str(address).strip() if address else "N/A"
+        clean_address = str(address).strip() if address else None
 
         email = get_cell(row, "email", "email_address")
+        clean_email = str(email).strip() if email else None
         shipping_address = get_cell(row, "shipping_address", "delivery_address")
+        clean_shipping = str(shipping_address).strip() if shipping_address else None
         state_name = get_cell(row, "state_name", "state")
+        clean_state_name = str(state_name).strip() if state_name else None
         state_code = get_cell(row, "state_code", "code")
+        clean_state_code = str(state_code).strip() if state_code else None
         gstin = get_cell(row, "gstin", "gst_no", "gst", "gst_number")
+        clean_gstin = str(gstin).strip() if gstin else None
 
-        customer = Customer(
-            company_name=str(company_name).strip(),
-            contact_person=final_contact,
-            email=str(email).strip() if email else None,
-            phone=final_phone,
-            address=final_address,
-            shipping_address=str(shipping_address).strip() if shipping_address else None,
-            state_name=str(state_name).strip() if state_name else None,
-            state_code=str(state_code).strip() if state_code else None,
-            gstin=str(gstin).strip() if gstin else None,
-        )
-        db.add(customer)
-        imported += 1
+        existing = None
+        if clean_gstin:
+            existing = db.query(Customer).filter(func.lower(func.trim(Customer.gstin)) == clean_gstin.lower()).first()
+        if not existing:
+            existing = db.query(Customer).filter(func.lower(func.trim(Customer.company_name)) == clean_company.lower()).first()
+
+        if existing:
+            existing.company_name = clean_company
+            if clean_contact:
+                existing.contact_person = clean_contact
+            if clean_email:
+                existing.email = clean_email
+            if clean_phone:
+                existing.phone = clean_phone
+            if clean_address:
+                existing.address = clean_address
+            if clean_shipping:
+                existing.shipping_address = clean_shipping
+            if clean_state_name:
+                existing.state_name = clean_state_name
+            if clean_state_code:
+                existing.state_code = clean_state_code
+            if clean_gstin:
+                existing.gstin = clean_gstin
+            updated += 1
+        else:
+            customer = Customer(
+                company_name=clean_company,
+                contact_person=clean_contact or "Unknown Contact",
+                email=clean_email,
+                phone=clean_phone or "N/A",
+                address=clean_address or "N/A",
+                shipping_address=clean_shipping,
+                state_name=clean_state_name,
+                state_code=clean_state_code,
+                gstin=clean_gstin,
+            )
+            db.add(customer)
+            db.flush()
+            created += 1
 
     db.commit()
-    return {"message": f"Successfully imported {imported} customer(s).", "count": imported}
+    total = created + updated
+    return {
+        "message": f"Import complete: {created} added, {updated} updated.",
+        "count": total,
+        "created": created,
+        "updated": updated,
+    }
 
 from pydantic import BaseModel
 
@@ -173,26 +215,73 @@ async def import_customers_preview(file: UploadFile = File(...)):
 
 @router.post("/import/save")
 def save_imported_customers(request: CustomerImportSaveRequest, db: Session = Depends(get_db)):
-    imported = 0
+    from sqlalchemy import func
+
+    created = 0
+    updated = 0
     for row in request.customers:
-        if not row.company_name or not row.company_name.strip():
+        clean_company = (row.company_name or "").strip()
+        if not clean_company:
             continue
-        customer = Customer(
-            company_name=row.company_name.strip(),
-            contact_person=(row.contact_person or "Unknown Contact").strip(),
-            email=row.email.strip() if row.email else None,
-            phone=(row.phone or "N/A").strip(),
-            address=(row.address or "N/A").strip(),
-            shipping_address=row.shipping_address.strip() if row.shipping_address else None,
-            state_name=row.state_name.strip() if row.state_name else None,
-            state_code=row.state_code.strip() if row.state_code else None,
-            gstin=row.gstin.strip() if row.gstin else None,
-        )
-        db.add(customer)
-        imported += 1
-    
+
+        clean_contact = row.contact_person.strip() if row.contact_person and row.contact_person.strip() not in ("", "Unknown Contact") else None
+        clean_email = row.email.strip() if row.email and row.email.strip() else None
+        clean_phone = row.phone.strip() if row.phone and row.phone.strip() not in ("", "N/A") else None
+        clean_address = row.address.strip() if row.address and row.address.strip() not in ("", "N/A") else None
+        clean_shipping = row.shipping_address.strip() if row.shipping_address and row.shipping_address.strip() else None
+        clean_state_name = row.state_name.strip() if row.state_name and row.state_name.strip() else None
+        clean_state_code = row.state_code.strip() if row.state_code and row.state_code.strip() else None
+        clean_gstin = row.gstin.strip() if row.gstin and row.gstin.strip() else None
+
+        existing = None
+        if clean_gstin:
+            existing = db.query(Customer).filter(func.lower(func.trim(Customer.gstin)) == clean_gstin.lower()).first()
+        if not existing:
+            existing = db.query(Customer).filter(func.lower(func.trim(Customer.company_name)) == clean_company.lower()).first()
+
+        if existing:
+            existing.company_name = clean_company
+            if clean_contact:
+                existing.contact_person = clean_contact
+            if clean_email:
+                existing.email = clean_email
+            if clean_phone:
+                existing.phone = clean_phone
+            if clean_address:
+                existing.address = clean_address
+            if clean_shipping:
+                existing.shipping_address = clean_shipping
+            if clean_state_name:
+                existing.state_name = clean_state_name
+            if clean_state_code:
+                existing.state_code = clean_state_code
+            if clean_gstin:
+                existing.gstin = clean_gstin
+            updated += 1
+        else:
+            customer = Customer(
+                company_name=clean_company,
+                contact_person=clean_contact or "Unknown Contact",
+                email=clean_email,
+                phone=clean_phone or "N/A",
+                address=clean_address or "N/A",
+                shipping_address=clean_shipping,
+                state_name=clean_state_name,
+                state_code=clean_state_code,
+                gstin=clean_gstin,
+            )
+            db.add(customer)
+            db.flush()
+            created += 1
+
     db.commit()
-    return {"message": f"Successfully imported {imported} customer(s).", "count": imported}
+    total = created + updated
+    return {
+        "message": f"Import complete: {created} added, {updated} updated.",
+        "count": total,
+        "created": created,
+        "updated": updated,
+    }
 
 @router.get("/{customer_id}", response_model=CustomerOut)
 def get_customer(customer_id: int, db: Session = Depends(get_db)):

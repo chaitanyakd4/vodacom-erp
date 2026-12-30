@@ -27,6 +27,7 @@ class AmcRenewRequest(BaseModel):
 
 class AmcImportRow(BaseModel):
     customer_id: Optional[Any] = None
+    contract_number: Optional[str] = None
     client_company: Optional[str] = None
     contact_person: Optional[str] = None
     contact_phone: Optional[str] = None
@@ -305,7 +306,10 @@ async def import_amc_preview(file: UploadFile = File(...), db: Session = Depends
 
 @router.post("/import/save")
 def import_amc_save(payload: AmcImportSaveRequest, db: Session = Depends(get_db)):
+    from sqlalchemy import func
+
     contracts_created = 0
+    contracts_updated = 0
     today = date.today()
     for row in payload.contracts:
         raw_start = row.coverage_start if row.coverage_start is not None else row.start_date
@@ -315,6 +319,7 @@ def import_amc_save(payload: AmcImportSaveRequest, db: Session = Depends(get_db)
         if st not in ("active", "expired", "cancelled"):
             st = "active"
         notes_text = str(row.additional_notes or row.notes or "").strip() or None
+        clean_contract_no = (row.contract_number or "").strip() or None
 
         start_dt = _parse_date(raw_start) or today
         end_dt = _parse_date(raw_end) or (start_dt + timedelta(days=365))
@@ -329,8 +334,17 @@ def import_amc_save(payload: AmcImportSaveRequest, db: Session = Depends(get_db)
 
         company_name = (row.client_company or "").strip()
         if not cust_id and company_name:
-            existing_cust = db.query(Customer).filter(Customer.company_name.ilike(company_name)).first()
+            existing_cust = db.query(Customer).filter(func.lower(func.trim(Customer.company_name)) == company_name.lower()).first()
             if existing_cust:
+                # Update blank/placeholder customer contact info if supplied
+                if row.contact_person and row.contact_person.strip() and existing_cust.contact_person in (None, "", "Unknown Contact"):
+                    existing_cust.contact_person = row.contact_person.strip()
+                if row.contact_phone and row.contact_phone.strip() and existing_cust.phone in (None, "", "N/A"):
+                    existing_cust.phone = row.contact_phone.strip()
+                if row.contact_email and str(row.contact_email).strip() and not existing_cust.email:
+                    existing_cust.email = str(row.contact_email).strip()
+                if row.company_address and row.company_address.strip() and existing_cust.address in (None, "", "N/A"):
+                    existing_cust.address = row.company_address.strip()
                 cust_id = existing_cust.id
             else:
                 new_cust = Customer(
@@ -347,21 +361,52 @@ def import_amc_save(payload: AmcImportSaveRequest, db: Session = Depends(get_db)
         if not cust_id:
             continue
 
-        contract_number = _generate_amc_contract_number(db)
-        db_amc = AmcContract(
-            customer_id=cust_id,
-            contract_number=contract_number,
-            start_date=start_dt,
-            end_date=end_dt,
-            amount=amt,
-            status=st,
-            notes=notes_text
-        )
-        db.add(db_amc)
-        db.commit()
-        contracts_created += 1
-        
-    return {"message": "Import successful", "count": contracts_created}
+        # ── Smart Deduplication (Upsert) ──────────────────────────────────
+        existing_amc = None
+        if clean_contract_no:
+            existing_amc = db.query(AmcContract).filter(
+                func.lower(func.trim(AmcContract.contract_number)) == clean_contract_no.lower()
+            ).first()
+        if not existing_amc:
+            existing_amc = db.query(AmcContract).filter(
+                AmcContract.customer_id == cust_id,
+                AmcContract.start_date == start_dt,
+                AmcContract.end_date == end_dt,
+            ).first()
+
+        if existing_amc:
+            existing_amc.start_date = start_dt
+            existing_amc.end_date = end_dt
+            if amt > 0:
+                existing_amc.amount = amt
+            if st:
+                existing_amc.status = st
+            if notes_text:
+                existing_amc.notes = notes_text
+            db.commit()
+            contracts_updated += 1
+        else:
+            contract_number = clean_contract_no or _generate_amc_contract_number(db)
+            db_amc = AmcContract(
+                customer_id=cust_id,
+                contract_number=contract_number,
+                start_date=start_dt,
+                end_date=end_dt,
+                amount=amt,
+                status=st,
+                notes=notes_text
+            )
+            db.add(db_amc)
+            db.commit()
+            contracts_created += 1
+
+    total = contracts_created + contracts_updated
+    return {
+        "message": f"Import complete: {contracts_created} added, {contracts_updated} updated.",
+        "count": total,
+        "created": contracts_created,
+        "updated": contracts_updated,
+    }
 
 
 @router.get("/{amc_id}", response_model=AmcOut)
